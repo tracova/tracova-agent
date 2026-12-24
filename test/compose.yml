@@ -1,0 +1,52 @@
+# What the agent measures in docker_test.go, and the agent as the README
+# starts it. SINK is the test itself, which stands in for Tracova.
+name: tracova-agent-test
+services:
+  agent:
+    image: tracova/agent:test
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - /:/host:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      TRACOVA_URL: http://host.docker.internal:${SINK:-1}
+      TRACOVA_KEY: test-public-key
+      TRACOVA_HOST_NAME: test-server
+      TRACOVA_AGENT_INTERVAL: 5s
+      POSTGRES_URL: postgres://postgres:s3cret%24%7BHOME%7D@postgres:5432/postgres
+      REDIS_URL: redis://:s3cret-redis@redis:6379
+      KAFKA_BROKERS: kafka:9092
+      HEALTH_CHECKS: "up=http://app:8080/health, gone=http://nowhere.invalid:1/, closed=http://app:9/"
+      SCRAPE_TARGETS: "orders=app:8080, dead=app:9"
+      SCRAPE_KEEP: "orders_placed, payment_failures, old_summary"
+  app:
+    image: golang:1.26-alpine
+    command: go run /app/main.go
+    volumes: ["./app:/app:ro"]
+    healthcheck: { test: "wget -qO- http://localhost:8080/health", interval: 2s, retries: 1, start_period: 60s }
+    ports: ["127.0.0.1::8080"]
+  postgres:
+    image: postgres:17-alpine
+    environment: { POSTGRES_PASSWORD: "s3cret$${HOME}" }
+    healthcheck: { test: "pg_isready -h localhost -U postgres", interval: 2s, retries: 30 }
+  redis:
+    image: redis:7.4-alpine
+    command: redis-server --requirepass s3cret-redis --maxmemory 50mb
+  kafka:
+    image: apache/kafka:3.9.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_HEAP_OPTS: -Xmx256m
+    healthcheck: { test: "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list", interval: 5s, timeout: 15s, retries: 30 }
