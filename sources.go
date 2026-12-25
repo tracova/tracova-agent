@@ -27,10 +27,11 @@ type part struct {
 	metricOps []m      // metricstransform: add up, rename
 	resource  m        // attributes of the sender: its service.name
 	dropAttrs []string // resource attributes that are noise, or change with every start
+	logs      bool     // it makes log entries, not metrics
 }
 
 func sources(s *Settings) []source {
-	return []source{host(s), docker(s), postgres(s), redis(s), kafka(s), checks(s), scrape(s)}
+	return []source{host(s), docker(s), logs(s), postgres(s), redis(s), kafka(s), checks(s), scrape(s)}
 }
 
 func enabled(names ...string) m {
@@ -143,6 +144,33 @@ func docker(s *Settings) source {
 		dropAttrs: []string{"container.id", "container.hostname", "container.image.name", "container.runtime"},
 	}}
 	src.note = "CPU, memory, restarts and health of each container on " + s.HostName
+	return src
+}
+
+// logs are what the containers write.
+func logs(s *Settings) source {
+	src := source{name: "logs"}
+	switch {
+	case s.Logs == nil:
+		src.off = "set LOGS=on to send what your containers write"
+		return src
+	case s.DockerHost == "":
+		src.off = "mount Docker's socket to read them: -v /var/run/docker.sock:/var/run/docker.sock:ro"
+		return src
+	case s.DockerGone != "":
+		src.off = "Docker does not answer; restart the agent when it does: " + s.DockerGone
+		return src
+	}
+	src.parts = map[string]part{"logs": {logs: true, receivers: m{"container_logs": m{"endpoint": s.DockerHost, "self": s.Logs.Self,
+		"only": s.Logs.Only, "skip": s.Logs.Skip, "per_minute": s.Logs.PerMinute}}}}
+	whose := "every container"
+	if len(s.Logs.Only) > 0 {
+		whose = strings.Join(s.Logs.Only, ", ")
+	}
+	if len(s.Logs.Skip) > 0 {
+		whose += " except " + strings.Join(s.Logs.Skip, ", ")
+	}
+	src.note = fmt.Sprintf("of %s, up to %d entries a minute each", whose, s.Logs.PerMinute)
 	return src
 }
 

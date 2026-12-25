@@ -59,6 +59,9 @@ func TestLoadRefuses(t *testing.T) {
 		"HEALTH_CHECKS":    {"HEALTH_CHECKS": "http://u:hunter2@api"},
 		"SCRAPE_TARGETS":   {"SCRAPE_TARGETS": "a=http://hunter2"},
 		"SCRAPE_KEEP":      {"SCRAPE_KEEP": "a|b"},
+		"LOGS_ONLY":        {"LOGS": "on", "LOGS_ONLY": "*hunter"},
+		"LOGS_SKIP":        {"LOGS": "on", "LOGS_SKIP": "a/b"},
+		"LOGS_PER_MINUTE":  {"LOGS": "on", "LOGS_PER_MINUTE": "0"},
 	} {
 		_, err := load(fake(with(vars), nil))
 		if err == nil || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), "hunter2") {
@@ -67,5 +70,26 @@ func TestLoadRefuses(t *testing.T) {
 	}
 	if _, err := load(fake(with(map[string]string{"HEALTH_CHECKS": "a=http://x,a=http://y"}), nil)); err == nil {
 		t.Error("two checks of one name")
+	}
+}
+
+func TestLogs(t *testing.T) {
+	if s, err := load(fake(with(map[string]string{"LOGS_ONLY": "api"}), nil)); err != nil || s.Logs != nil {
+		t.Errorf("logs without LOGS=on: %v", err)
+	}
+	id := strings.Repeat("ab", 32)
+	s, err := load(fake(with(map[string]string{"LOGS": "on", "LOGS_ONLY": "shop-*, api", "LOGS_SKIP": "shop-db", "LOGS_PER_MINUTE": "50"}),
+		map[string]string{"/proc/self/mountinfo": "1 2 254:1 /docker/containers/" + id + "/hostname /etc/hostname rw"}))
+	if err != nil || s.Logs.Self[0] != id || s.Logs.PerMinute != 50 {
+		t.Fatalf("%v", err)
+	}
+	r := &logReceiver{cfg: logConfig{Only: s.Logs.Only, Skip: s.Logs.Skip, Self: s.Logs.Self}}
+	for name, want := range map[string]bool{"shop-web": true, "shop-db": false, "other": false, "api": true, "api-2": false} {
+		if r.wanted(container{ID: "x", Names: []string{"/" + name}}) != want {
+			t.Errorf("%s: want %v", name, want)
+		}
+	}
+	if r.wanted(container{ID: id, Names: []string{"/api"}}) {
+		t.Error("the agent reads itself")
 	}
 }

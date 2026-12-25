@@ -17,7 +17,8 @@ func full() *Settings {
 	rd, _ := url.Parse("redis://:pw@cache:6379")
 	return &Settings{URL: "https://tracova.example", Key: "pk", Environment: "production", Interval: "60s", HostName: "db-1", HostRoot: "/", DockerHost: "unix:///var/run/docker.sock",
 		Postgres: pg, Redis: rd, Kafka: &Kafka{Brokers: []string{"k:9092"}, Username: "u", Password: "p", Mechanism: "PLAIN", TLS: true},
-		HealthChecks: []Target{{"api", "http://api/health"}, {"web", "http://web/"}}, Scrape: []Target{{"orders", "orders:9090"}}, Keep: []string{"orders_placed", "http_*"}}
+		HealthChecks: []Target{{"api", "http://api/health"}, {"web", "http://web/"}}, Scrape: []Target{{"orders", "orders:9090"}}, Keep: []string{"orders_placed", "http_*"},
+		Logs: &Logs{Skip: []string{"noisy-*"}, PerMinute: 300, Self: []string{"0123456789ab"}}}
 }
 
 // The Collector itself judges the configuration of every source at once.

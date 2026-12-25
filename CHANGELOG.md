@@ -11,3 +11,4 @@ The first version.
 - Postgres, Redis and Kafka
 - Health checks of private addresses
 - `/metrics` pages of your applications, limited to the metrics you name
+- What your containers write, when `LOGS=on`: level, message and trace, limited per container

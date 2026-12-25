@@ -8,10 +8,11 @@ One Docker container that measures a server and sends the numbers to your Tracov
 - **The server:** CPU, memory, disks, network, load
 - **Its containers:** CPU, memory, restarts, health
 - **What runs in them, if you name it:** Postgres, Redis, Kafka, private health checks, and `/metrics` pages
+- **What they write, if you turn it on:** the containers' logs
 
 It sends a small, fixed set of numbers, opens no port, and takes no orders from Tracova. Inside is the [OpenTelemetry Collector](https://opentelemetry.io/docs/collector/) with only the parts this needs.
 
-**Contents:** [Start](#start) · [Settings](#settings) · [What it sends](#what-it-sends) · [Your own metrics](#your-own-metrics) · [Alerts](#alerts) · [Safety](#safety) · [Troubleshooting](#troubleshooting)
+**Contents:** [Start](#start) · [Settings](#settings) · [What it sends](#what-it-sends) · [Your own metrics](#your-own-metrics) · [Logs](#logs) · [Alerts](#alerts) · [Safety](#safety) · [Troubleshooting](#troubleshooting)
 
 ## Start
 
@@ -64,6 +65,7 @@ Only the first two are required. Everything you don't name stays off.
 | `KAFKA_BROKERS` | `host:9092, host:9092`. With sign-in: `KAFKA_USERNAME`, `KAFKA_PASSWORD`, `KAFKA_MECHANISM` (default `SCRAM-SHA-512`), `KAFKA_TLS=on` |
 | `HEALTH_CHECKS` | `api=http://api:8080/health, web=http://web/`: private addresses, asked from inside |
 | `SCRAPE_TARGETS`, `SCRAPE_KEEP` | [Your own metrics](#your-own-metrics) |
+| `LOGS=on`, `LOGS_ONLY`, `LOGS_SKIP`, `LOGS_PER_MINUTE` | [Logs](#logs) |
 
 - **Secrets from files:** `TRACOVA_KEY_FILE`, `POSTGRES_URL_FILE`, `REDIS_URL_FILE` and `KAFKA_PASSWORD_FILE` name a file that holds the value.
 - **Special characters** in a password inside an address must be escaped: `@` is `%40`.
@@ -99,6 +101,33 @@ If your applications already have a `/metrics` page for Prometheus, the agent ca
 - `up` is always sent: 1 when the page answered, else 0.
 - **Start counters at zero.** A page in text form doesn't say when a counter began, so the first value of a new one is taken as its starting point. A counter that appears for the first time as 1 shows its first increase at 2.
 - Summaries (`quantile="0.99"`) are left out, because they can't be added up across servers. Use histograms.
+
+## Logs
+
+Off unless you turn them on. The agent then sends what your containers write, except its own lines.
+
+```bash
+-e LOGS=on \
+-e LOGS_ONLY="shop-*, billing" \
+-e LOGS_SKIP="shop-db"
+```
+
+| Setting | |
+|---|---|
+| `LOGS_ONLY` | Only these. Names of containers, or of their services in Compose or Swarm. `*` at the end matches the rest of a name |
+| `LOGS_SKIP` | Not these. It wins over `LOGS_ONLY` |
+| `LOGS_PER_MINUTE` | At most this many entries a minute from one container. Default 300. One entry then says how many were left out |
+
+> **Look at what your containers write before you turn this on.** Applications sometimes print passwords, tokens or personal data. Tracova removes what it recognises before it stores a line, but it can't recognise everything.
+
+- **They use up a quota quickly.** A container that writes 300 lines of 200 bytes every minute makes about 2.6 GB a month. Begin with `LOGS_ONLY`.
+- **Level, message and trace** are read from JSON lines, and the level and trace also from usual text formats. A line with a trace opens that trace in Tracova.
+- **A stack trace is one entry**, with the line it follows.
+- The service is the container's name in Compose or Swarm, else its own name.
+- **Docker keeps the place.** While Tracova can't be reached the agent waits and then goes on where it was, as far as Docker still has the log. An entry that Tracova refuses for an hour is given up.
+- When the agent itself starts, it begins with new lines: nothing is sent twice, and what was written while it was away is not sent.
+- Containers with the log driver `none`, or one that Docker can't read back, are left out; the agent says so once.
+- Docker needs no other mount for this. A [socket proxy](#safety) with `CONTAINERS: 1` is enough.
 
 ## Alerts
 
@@ -139,7 +168,8 @@ In Tracova: **Alert rules → New rule → A metric you send**. Good first rules
 | `off  server` although `/` is mounted | Mount it at `/host`, exactly |
 | `Docker does not answer` | The agent waited 30 seconds and went on without the containers. Check the socket or `DOCKER_HOST`, then restart it |
 | `off  applications` | Set `SCRAPE_KEEP` too |
+| `the log of a container can't be read` | Its log driver keeps nothing for Docker to read back. `json-file`, `local` and `journald` do |
 | Another container can't be reached | Put the agent in its network |
-| `INGEST_QUOTA_EXCEEDED` | Your plan's data points for this month are used up. Name fewer metrics in `SCRAPE_KEEP` |
+| `INGEST_QUOTA_EXCEEDED` | Your plan's data points or logs for this month are used up. Name fewer metrics in `SCRAPE_KEEP`, or fewer containers in `LOGS_ONLY` |
 
 Docker Desktop on a Mac or Windows shows the numbers of its virtual machine, not of your computer.

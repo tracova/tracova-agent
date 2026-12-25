@@ -15,8 +15,12 @@ require (
 	github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver v0.167.0
 	github.com/open-telemetry/opentelemetry-collector-contrib/receiver/redisreceiver v0.167.0
 	go.opentelemetry.io/collector/component v1.73.0
+	go.opentelemetry.io/collector/component/componenttest v0.167.0
 	go.opentelemetry.io/collector/confmap v1.73.0
 	go.opentelemetry.io/collector/confmap/provider/yamlprovider v1.73.0
+	go.opentelemetry.io/collector/consumer v1.73.0
+	go.opentelemetry.io/collector/consumer/consumererror v0.167.0
+	go.opentelemetry.io/collector/consumer/consumertest v0.167.0
 	go.opentelemetry.io/collector/exporter v1.73.0
 	go.opentelemetry.io/collector/exporter/otlphttpexporter v0.167.0
 	go.opentelemetry.io/collector/featuregate v1.73.0
@@ -26,6 +30,7 @@ require (
 	go.opentelemetry.io/collector/processor/memorylimiterprocessor v0.167.0
 	go.opentelemetry.io/collector/receiver v1.73.0
 	go.opentelemetry.io/collector/service v0.167.0
+	go.uber.org/zap v1.28.0
 )
 
 require (
@@ -289,7 +294,6 @@ require (
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
 	go.opentelemetry.io/collector/client v1.73.0 // indirect
 	go.opentelemetry.io/collector/component/componentstatus v0.167.0 // indirect
-	go.opentelemetry.io/collector/component/componenttest v0.167.0 // indirect
 	go.opentelemetry.io/collector/config/configauth v1.73.0 // indirect
 	go.opentelemetry.io/collector/config/configcompression v1.73.0 // indirect
 	go.opentelemetry.io/collector/config/confighttp v1.73.0 // indirect
@@ -305,10 +309,7 @@ require (
 	go.opentelemetry.io/collector/connector v0.167.0 // indirect
 	go.opentelemetry.io/collector/connector/connectortest v0.167.0 // indirect
 	go.opentelemetry.io/collector/connector/xconnector v0.167.0 // indirect
-	go.opentelemetry.io/collector/consumer v1.73.0 // indirect
-	go.opentelemetry.io/collector/consumer/consumererror v0.167.0 // indirect
 	go.opentelemetry.io/collector/consumer/consumererror/xconsumererror v0.167.0 // indirect
-	go.opentelemetry.io/collector/consumer/consumertest v0.167.0 // indirect
 	go.opentelemetry.io/collector/consumer/xconsumer v0.167.0 // indirect
 	go.opentelemetry.io/collector/exporter/exporterhelper v0.167.0 // indirect
 	go.opentelemetry.io/collector/exporter/exporterhelper/xexporterhelper v0.167.0 // indirect
@@ -379,7 +380,6 @@ require (
 	go.uber.org/atomic v1.12.0 // indirect
 	go.uber.org/goleak v1.3.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
-	go.uber.org/zap v1.28.0 // indirect
 	go.uber.org/zap/exp v0.3.0 // indirect
 	go.yaml.in/yaml/v2 v2.4.5 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect

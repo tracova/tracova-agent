@@ -29,11 +29,12 @@ func awaitDocker(ctx context.Context, host string, patience time.Duration) error
 	}
 }
 
-// askDocker lists one container, as the receiver will.
-func askDocker(ctx context.Context, host string) error {
+// dockerClient talks to the socket or address of DOCKER_HOST, whatever host
+// the request names.
+func dockerClient(host string) (*http.Client, error) {
 	u, err := url.Parse(host)
 	if err != nil {
-		return errors.New("DOCKER_HOST is not an address")
+		return nil, errors.New("DOCKER_HOST is not an address")
 	}
 	network, address := u.Scheme, u.Host
 	switch u.Scheme {
@@ -43,13 +44,21 @@ func askDocker(ctx context.Context, host string) error {
 		network = "tcp"
 	case "tcp":
 	default:
-		return errors.New("DOCKER_HOST must start with unix:// or tcp://")
+		return nil, errors.New("DOCKER_HOST must start with unix:// or tcp://")
+	}
+	return &http.Client{Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, network, address)
+	}}}, nil
+}
+
+// askDocker lists one container, as the receivers will.
+func askDocker(ctx context.Context, host string) error {
+	client, err := dockerClient(host)
+	if err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	client := http.Client{Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, network, address)
-	}}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://docker/containers/json?limit=1", nil)
 	if err != nil {
 		return err

@@ -20,8 +20,11 @@ import (
 // sink stands in for Tracova: it keeps the last point of every series.
 type sink struct {
 	mu     sync.Mutex
-	series map[string]point // "service metric label=value …"
-	full   map[string]bool  // the same with every resource attribute: what is stored apart
+	series map[string]point  // "service metric label=value …"
+	full   map[string]bool   // the same with every resource attribute: what is stored apart
+	logs   map[string][]said // by service
+	away   time.Time         // until then it refuses logs, as when Tracova is down
+	turned int               // how many requests it refused
 	bad    []string
 }
 
@@ -36,7 +39,8 @@ type point struct {
 func (s *sink) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if r.URL.Path != "/api/v1/ingest/otlp/v1/metrics" || r.Header.Get("x-tracova-key") != "test-public-key" {
+	const otlp = "/api/v1/ingest/otlp/v1/"
+	if (r.URL.Path != otlp+"metrics" && r.URL.Path != otlp+"logs") || r.Header.Get("x-tracova-key") != "test-public-key" {
 		s.bad = append(s.bad, "a request to "+r.URL.Path+" or without the key")
 	}
 	if r.Header.Get("Content-Type") == "application/json" { // the knock at the start
@@ -48,6 +52,19 @@ func (s *sink) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		body, _ = gzip.NewReader(r.Body)
 	}
 	b, _ := io.ReadAll(body)
+	w.Header().Set("Content-Type", "application/x-protobuf")
+	if len(b) > 1<<20 {
+		s.bad = append(s.bad, fmt.Sprintf("a request of %d bytes", len(b)))
+	}
+	if r.URL.Path == otlp+"logs" {
+		if time.Now().Before(s.away) {
+			s.turned++
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		s.entries(b)
+		return
+	}
 	req := pmetricotlp.NewExportRequest()
 	if err := req.UnmarshalProto(b); err != nil {
 		s.bad = append(s.bad, err.Error())
@@ -59,7 +76,6 @@ func (s *sink) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	w.Header().Set("Content-Type", "application/x-protobuf")
 }
 
 func (s *sink) metric(resource pcommon.Map, m pmetric.Metric) {

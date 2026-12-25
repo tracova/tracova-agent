@@ -28,7 +28,7 @@ import (
 // factories are the only parts of the OpenTelemetry Collector in this image.
 func factories() (f otelcol.Factories, err error) {
 	if f.Receivers, err = otelcol.MakeFactoryMap[receiver.Factory](
-		hostmetricsreceiver.NewFactory(), dockerstatsreceiver.NewFactory(), postgresqlreceiver.NewFactory(), redisreceiver.NewFactory(),
+		hostmetricsreceiver.NewFactory(), dockerstatsreceiver.NewFactory(), newLogFactory(), postgresqlreceiver.NewFactory(), redisreceiver.NewFactory(),
 		kafkametricsreceiver.NewFactory(), httpcheckreceiver.NewFactory(), prometheusreceiver.NewFactory()); err != nil {
 		return f, err
 	}

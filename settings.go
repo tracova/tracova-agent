@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -27,6 +28,14 @@ type Settings struct {
 	HealthChecks []Target
 	Scrape       []Target
 	Keep         []string // names of scraped metrics; a trailing * matches the rest
+	Logs         *Logs    // nil unless LOGS=on
+}
+
+// Logs is whose logs are sent, and how many.
+type Logs struct {
+	Only, Skip []string // names of containers or services; a trailing * matches the rest
+	PerMinute  int      // entries of one container
+	Self       []string // the agent's own container
 }
 
 // Kafka is how to reach the brokers.
@@ -48,6 +57,9 @@ const (
 var (
 	names   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
 	metrics = regexp.MustCompile(`^[a-zA-Z_:][a-zA-Z0-9_:]*\*?$`)
+	// What Docker allows, and a * at the end.
+	containers = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*\*?$`)
+	ownID      = regexp.MustCompile(`/containers/([0-9a-f]{64})/`)
 )
 
 // env reads the environment and the disk; tests replace it.
@@ -130,7 +142,44 @@ func load(e env) (*Settings, error) {
 		}
 		s.Keep = append(s.Keep, m)
 	}
+	if s.Logs, err = loadLogs(e); err != nil {
+		return nil, err
+	}
 	return s, nil
+}
+
+// loadLogs is nil unless they are on: they use a quota up much faster than
+// metrics, and may hold what an application should not have written.
+func loadLogs(e env) (*Logs, error) {
+	if !on(e.get("LOGS")) {
+		return nil, nil
+	}
+	l := &Logs{Only: list(e.get("LOGS_ONLY")), Skip: list(e.get("LOGS_SKIP")), PerMinute: 300}
+	for setting, names := range map[string][]string{"LOGS_ONLY": l.Only, "LOGS_SKIP": l.Skip} {
+		for _, n := range names {
+			if !containers.MatchString(n) {
+				return nil, fmt.Errorf("%s: %q is not the name of a container; one * at the end is allowed", setting, n)
+			}
+		}
+	}
+	if v := e.get("LOGS_PER_MINUTE"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 100000 {
+			return nil, fmt.Errorf("LOGS_PER_MINUTE must be a number from 1 to 100000")
+		}
+		l.PerMinute = n
+	}
+	// Its own log would feed itself. The file system names the container even
+	// when it was given another host name.
+	if b, err := e.read("/proc/self/mountinfo"); err == nil {
+		if id := ownID.FindSubmatch(b); id != nil {
+			l.Self = append(l.Self, string(id[1]))
+		}
+	}
+	if h, _ := os.Hostname(); len(h) == 12 {
+		l.Self = append(l.Self, h)
+	}
+	return l, nil
 }
 
 func (e env) address(name, port string, schemes ...string) (*url.URL, error) {

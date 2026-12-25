@@ -73,7 +73,10 @@ func TestImage(t *testing.T) {
 	const sh = "/opt/kafka/bin/"
 	compose(t, "exec", "-T", "kafka", "sh", "-c", "for i in 1 2 3; do echo m$i; done | "+sh+"kafka-console-producer.sh --bootstrap-server localhost:9092 --topic jobs && "+
 		sh+"kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic jobs --group billing --from-beginning --max-messages 1 >/dev/null")
-	compose(t, "up", "-d", "agent")
+	compose(t, "up", "-d", "talker", "terminal", "quiet", "mute")
+	time.Sleep(2 * time.Second) // so that something was written before the agent came
+	began := time.Now()
+	compose(t, "up", "-d", "agent", "loud")
 
 	// 1. Every source reports, with believable values.
 	time.Sleep(3 * time.Second)
@@ -139,17 +142,22 @@ func TestImage(t *testing.T) {
 		t.Error(bad)
 	}
 
+	checkLogs(t, got, began)
+	checkOutage(t, got)
+
 	// 3. Counters say "start unknown", so a restart of the agent starts nothing anew.
 	p, _ := got.last("tracova-agent system.network.io direction=receive")
 	if p.start != 0 || !p.cumulative {
 		t.Errorf("the network counter starts at %d, cumulative %v", p.start, p.cumulative)
 	}
-	compose(t, "restart", "--timeout", "5", "agent")
+	compose(t, "restart", "--timeout", "5", "agent", "talker")
 	at := time.Now()
 	eventually(t, "a point after the restart", 60*time.Second, func() bool {
 		q, _ := got.last("tracova-agent system.network.io direction=receive")
 		return q.at.After(at) && q.value >= p.value && q.start == 0
 	})
+
+	checkOnce(t, got, at)
 
 	// 4. An unhealthy container, and an application that answers 503.
 	port := strings.TrimSpace(compose(t, "port", "app", "8080"))

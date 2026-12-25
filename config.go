@@ -29,6 +29,11 @@ func config(s *Settings, list []source) string {
 				processors[id] = cfg
 				steps = append(steps, id)
 			}
+			if p.logs {
+				add("resource", m{"attributes": attributes(s, p)})
+				pipelines["logs/"+name] = m{"receivers": in, "processors": steps, "exporters": []string{"otlp_http/logs"}}
+				continue
+			}
 			if len(p.filter) > 0 {
 				add("filter", m{"error_mode": "ignore", "metrics": m{"datapoint": p.filter}})
 			}
@@ -46,15 +51,17 @@ func config(s *Settings, list []source) string {
 			pipelines["metrics/"+name] = m{"receivers": in, "processors": steps, "exporters": []string{"otlp_http"}}
 		}
 	}
+	exporters := m{"otlp_http": sendTo(s, m{"sizer": "items", "queue_size": 50000, "batch": m{"flush_timeout": "5s", "min_size": 1000, "max_size": 2000}})}
+	if s.Logs != nil {
+		// Counted in bytes, because Tracova takes 1 MB at once. A full queue makes
+		// the reader wait and loses nothing: Docker still has the log.
+		exporters["otlp_http/logs"] = sendTo(s, m{"sizer": "bytes", "queue_size": 16 << 20, "block_on_overflow": true,
+			"batch": m{"flush_timeout": "5s", "min_size": 256 << 10, "max_size": 900 << 10}})
+	}
 	doc, err := json.Marshal(m{
 		"receivers":  receivers,
 		"processors": processors,
-		"exporters": m{"otlp_http": m{
-			"endpoint": s.URL + otlpPath, "headers": m{"x-tracova-key": s.Key}, "compression": "gzip", "timeout": "15s",
-			"retry_on_failure": m{"enabled": true, "initial_interval": "5s", "max_interval": "60s", "max_elapsed_time": "1h"},
-			"sending_queue": m{"enabled": true, "num_consumers": 2, "sizer": "items", "queue_size": 50000,
-				"batch": m{"flush_timeout": "5s", "min_size": 1000, "max_size": 2000}},
-		}},
+		"exporters":  exporters,
 		"service": m{
 			"pipelines": pipelines,
 			// No page of its own, so no open port; warnings go to the log.
@@ -66,6 +73,13 @@ func config(s *Settings, list []source) string {
 	}
 	// The Collector would replace ${NAME}; a password may contain that.
 	return strings.ReplaceAll(string(doc), "$", "$$")
+}
+
+// sendTo is an exporter to Tracova with a queue of its own.
+func sendTo(s *Settings, queue m) m {
+	queue["enabled"], queue["num_consumers"] = true, 2
+	return m{"endpoint": s.URL + otlpPath, "headers": m{"x-tracova-key": s.Key}, "compression": "gzip", "timeout": "15s",
+		"retry_on_failure": m{"enabled": true, "initial_interval": "5s", "max_interval": "60s", "max_elapsed_time": "1h"}, "sending_queue": queue}
 }
 
 func attributes(s *Settings, p part) []m {

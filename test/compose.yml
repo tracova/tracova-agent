@@ -23,12 +23,42 @@ services:
       HEALTH_CHECKS: "up=http://app:8080/health, gone=http://nowhere.invalid:1/, closed=http://app:9/"
       SCRAPE_TARGETS: "orders=app:8080, dead=app:9"
       SCRAPE_KEEP: "orders_placed, payment_failures, old_summary"
+      LOGS: "on"
+      LOGS_ONLY: "tracova-agent-test-*"
+      LOGS_SKIP: "kafka, quiet"
+      LOGS_PER_MINUTE: 200
   app:
     image: golang:1.26-alpine
     command: go run /app/main.go
     volumes: ["./app:/app:ro"]
     healthcheck: { test: "wget -qO- http://localhost:8080/health", interval: 2s, retries: 1, start_period: 60s }
     ports: ["127.0.0.1::8080"]
+  # Containers that write, in each of Docker's formats.
+  talker:
+    image: redis:7.4-alpine
+    command: sh /talker.sh
+    volumes: ["./talker.sh:/talker.sh:ro"]
+    logging: { driver: json-file }
+    stop_grace_period: 1s
+  terminal:
+    image: redis:7.4-alpine
+    command: sh -c 'while true; do printf "\033[31mWARN\033[0m on a terminal\n"; sleep 2; done'
+    tty: true
+    logging: { driver: local }
+    stop_grace_period: 1s
+  quiet:
+    image: redis:7.4-alpine
+    command: sh -c 'while true; do echo must not be sent; sleep 1; done'
+    stop_grace_period: 1s
+  mute:
+    image: redis:7.4-alpine
+    command: sh -c 'while true; do echo nobody can read this; sleep 1; done'
+    logging: { driver: none }
+    stop_grace_period: 1s
+  loud:
+    image: redis:7.4-alpine
+    command: sh -c 'sleep 8; seq 1 100000; sleep 600'
+    stop_grace_period: 1s
   postgres:
     image: postgres:17-alpine
     environment: { POSTGRES_PASSWORD: "s3cret$${HOME}" }
