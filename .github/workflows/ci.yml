@@ -20,15 +20,17 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: test
     runs-on: ubuntu-latest
+    # packages: pushes the image to ghcr.io with the workflow's own token.
     # id-token: the image is signed as this workflow, without a key to keep.
-    permissions: { contents: write, id-token: write }
+    permissions: { contents: write, packages: write, id-token: write }
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
       - id: version
         run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@v5
@@ -44,9 +46,9 @@ jobs:
           provenance: true
           sbom: true
           tags: |
-            tracova/agent:${{ steps.version.outputs.version }}
-            tracova/agent:latest
+            ghcr.io/tracova/agent:${{ steps.version.outputs.version }}
+            ghcr.io/tracova/agent:latest
       - uses: sigstore/cosign-installer@v3
-      - run: cosign sign --yes "tracova/agent@${{ steps.build.outputs.digest }}"
+      - run: cosign sign --yes "ghcr.io/tracova/agent@${{ steps.build.outputs.digest }}"
       - run: gh release create "$GITHUB_REF_NAME" --generate-notes
         env: { GH_TOKEN: "${{ github.token }}" }

@@ -8,6 +8,8 @@ RUN mkdir /hostproc && for f in 1 cpuinfo diskstats filesystems loadavg meminfo 
 
 FROM scratch
 ARG TARGETARCH
+# Ties the image on ghcr.io to its repository.
+LABEL org.opencontainers.image.source=https://github.com/tracova/tracova-agent
 COPY --from=files /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=files /hostproc /hostproc
 ENV HOST_PROC=/hostproc

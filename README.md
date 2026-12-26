@@ -25,7 +25,7 @@ docker run -d --name tracova-agent --restart unless-stopped \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
   -e TRACOVA_URL=https://your-tracova-address \
   -e TRACOVA_KEY=your-public-key \
-  tracova/agent:0.1.0
+  ghcr.io/tracova/agent:0.1.0
 ```
 
 Or with Compose:
@@ -33,7 +33,7 @@ Or with Compose:
 ```yaml
 services:
   tracova-agent:
-    image: tracova/agent:0.1.0
+    image: ghcr.io/tracova/agent:0.1.0
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
