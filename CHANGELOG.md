@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Below 1.0, a minor version may rename a setting or a metric; it is then listed under **Changed**.
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-26)
 
 The first version.
 
